@@ -48,7 +48,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
-	access, refresh, err := h.Service.Login(req.Email, req.Password)
+	userID, access, refresh, err := h.Service.Login(req.Email, req.Password)
 
 	if err != nil {
 		c.JSON(401, gin.H{"error": err.Error()})
@@ -56,6 +56,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	}
 
 	c.JSON(200, gin.H{
+		"user_id":       userID,
 		"access_token":  access,
 		"refresh_token": refresh,
 	})

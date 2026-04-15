@@ -6,7 +6,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func GenerateAccessToken(userID uint, secret string) (string, error) {
+func GenerateAccessToken(userID string, secret string) (string, error) {
 
 	claims := jwt.MapClaims{
 		"user_id": userID,

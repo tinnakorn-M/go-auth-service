@@ -47,24 +47,24 @@ func (s *AuthService) Register(email string, password string) (*models.User, err
 	return &user, err
 }
 
-func (s *AuthService) Login(email string, password string) (string, string, error) {
+func (s *AuthService) Login(email string, password string) (string, string, string, error) {
 
 	var user models.User
 
 	err := s.DB.Where("email = ?", email).First(&user).Error
 
 	if err != nil {
-		return "", "", errors.New("invalid credentials")
+		return "", "", "", errors.New("invalid credentials")
 	}
 
 	if !hash.CheckPassword(password, user.Password) {
-		return "", "", errors.New("invalid credentials")
+		return "", "", "", errors.New("invalid credentials")
 	}
 
 	accessToken, err := token.GenerateAccessToken(user.ID, s.JWTSecret)
 
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 
 	refreshToken := generateRefreshToken()
@@ -77,7 +77,7 @@ func (s *AuthService) Login(email string, password string) (string, string, erro
 
 	s.DB.Create(&rt)
 
-	return accessToken, refreshToken, nil
+	return user.ID, accessToken, refreshToken, nil
 }
 
 func (s *AuthService) Logout(refreshToken string) error {
