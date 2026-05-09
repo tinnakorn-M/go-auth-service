@@ -1,158 +1,301 @@
+# Travel Together API
 
------
+Production-oriented REST API for a travel collaboration application built with Go, Gin, GORM, PostgreSQL, JWT auth, Redis caching, Prometheus metrics, and Docker.
 
-# 🛡️ Go Auth Service
+## Maintainer Docs
 
-ระบบจัดการการลงทะเบียนและเข้าสู่ระบบ (Authentication Service) ประสิทธิภาพสูง พัฒนาด้วยภาษา **Go** พร้อมสถาปัตยกรรมที่รองรับการขยายตัว
+- English
+- [Architecture Guide](docs/architecture.md)
+- [Developer Onboarding Guide](docs/onboarding.md)
+- ภาษาไทย
+- [คู่มือสถาปัตยกรรม](docs/architecture.th.md)
+- [คู่มือเริ่มต้นสำหรับนักพัฒนา](docs/onboarding.th.md)
 
-## 🏗️ สถาปัตยกรรม (Architecture)
+## Architecture
 
-โปรเจกต์นี้ใช้การแบ่ง Layer เพื่อแยกความรับผิดชอบของโค้ด (Separation of Concerns):
+The code follows a clean layered flow:
 
-  * **Handler Layer**: จัดการ HTTP Request/Response (Gin Framework)
-  * **Service Layer**: บรรจุ Business Logic การตรวจสอบเงื่อนไข และการจัดการ Token
-  * **Repository/Database Layer**: สื่อสารกับ PostgreSQL ผ่าน GORM
-  * **Pkg (Utility)**: ฟังก์ชันเสริมสำหรับการ Hash รหัสผ่านและสร้าง JWT
+- `handler` accepts HTTP requests, validates payloads, and returns transport responses.
+- `service` contains business rules for auth, profile, trips, itinerary, expenses, balances, settlements, and chat.
+- `repository` encapsulates persistence with GORM.
+- `bootstrap` wires dependencies and middleware.
+- `shared` provides cross-cutting components such as JWT, cache, pagination, rate limiting, logging, metrics, and error mapping.
 
------
-
-## 🛠️ เทคโนโลยีที่ใช้ (Tech Stack)
-
-| ส่วนประกอบ | เทคโนโลยี | รายละเอียด |
-| :--- | :--- | :--- |
-| **Language** | Go 1.25+ | ภาษาหลักที่ใช้พัฒนา |
-| **API Framework** | [Gin](https://github.com/gin-gonic/gin) | HTTP Web Framework ที่รวดเร็ว |
-| **Database** | PostgreSQL 15 | ระบบจัดการฐานข้อมูลหลัก |
-| **ORM** | [GORM](https://gorm.io/) | เครื่องมือจัดการ Database Schema และ Query |
-| **Security** | bcrypt | สำหรับการทำ Password Hashing |
-| **Auth** | JWT | มาตรฐาน Token-based Authentication |
-
------
-
-## 📁 โครงสร้างโปรเจกต์ (Project Structure)
+## Project Structure
 
 ```text
 go-auth-service/
-├── cmd/
-│   └── server/          # จุดเริ่มต้นของแอปพลิเคชัน (main.go)
-├── internal/            # โค้ดภายในที่ไม่ต้องการให้แพ็คเกจอื่นนำไปใช้
-│   ├── config/          # การจัดการ Configuration และ Environment
-│   ├── database/        # การเชื่อมต่อ PostgreSQL
-│   ├── handler/         # HTTP Handlers (Controller)
-│   ├── middleware/      # JWT Validation & CORS
-│   ├── models/          # GORM Structs (User, RefreshToken)
-│   └── service/         # Business Logic Layer
-├── pkg/                 # Utilities ที่แชร์ไปใช้ที่อื่นได้
-│   ├── hash/            # Bcrypt hashing logic
-│   └── token/           # JWT generation logic
-├── docker-compose.yml   # สำหรับรันแอปและฐานข้อมูล
-└── .env.example         # ไฟล์ตัวอย่างการตั้งค่า
+├── cmd/server                 # application entrypoint
+├── internal/bootstrap         # dependency injection and router wiring
+├── internal/config            # environment configuration
+├── internal/database          # database connection and automigration
+├── internal/domain            # core entities
+├── internal/modules
+│   ├── auth                   # register/login/refresh/logout
+│   ├── profile                # profile read/update/avatar upload
+│   ├── trip                   # trip membership and itinerary
+│   ├── expense                # expense sharing and settlements
+│   └── chat                   # trip chat endpoints
+├── internal/repository        # GORM repositories
+├── internal/shared            # middleware, cache, auth, responses
+├── migrations                 # SQL schema for PostgreSQL
+├── docker                     # Docker and Prometheus config
+└── test                       # integration tests
 ```
 
------
+## Features
 
-## 🚀 เริ่มต้นใช้งาน (Getting Started)
+- JWT access and refresh token auth with refresh token rotation and revocation.
+- Profile management with avatar upload to local storage.
+- Trip creation, join, leave, member listing, and owner/member roles.
+- Itinerary CRUD inside each trip.
+- Expense creation with equal or custom split modes.
+- Balance aggregation and settlement recording.
+- Trip chat via REST endpoints.
+- Structured logging, rate limiting, Prometheus metrics, optional Redis cache, and graceful shutdown.
 
-### 1\. การเตรียมตัว (Prerequisites)
+## Environment
 
-  * ติดตั้ง **Go 1.25.0** ขึ้นไป
-  * ติดตั้ง **Docker & Docker Compose** (แนะนำ)
+Copy `.env.example` to `.env` and adjust the values if needed.
 
-### 2\. การติดตั้งและรันด้วย Docker
+Important variables:
 
-วิธีที่เร็วที่สุดในการรันระบบพร้อมฐานข้อมูล:
+- `APP_PORT`, `BASE_URL`
+- `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_SSLMODE`
+- `ACCESS_TOKEN_SECRET`, `REFRESH_TOKEN_SECRET`
+- `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL`
+- `RATE_LIMIT_REQUESTS`, `RATE_LIMIT_WINDOW`
+- `REDIS_ADDR`, `REDIS_PASSWORD`, `REDIS_DB`
+- `PROMETHEUS_ENABLED`, `UPLOAD_DIR`, `LOG_LEVEL`
+
+## Run Locally
 
 ```bash
-# Clone โปรเจกต์
-git clone <repo-url>
-cd go-auth-service
-
-# คัดลองไฟล์ตั้งค่า
 cp .env.example .env
-
-# รันระบบด้วย Docker Compose
-docker-compose up -d
+go mod download
+go run ./cmd/migrate
+go run ./cmd/server
 ```
 
-*API จะพร้อมใช้งานที่: `http://localhost:8080`*
+The API listens on `http://localhost:8080` by default.
 
-### 3\. การรันบน Local (Manual)
-
-หากต้องการรันเองโดยไม่ใช้ Docker:
-
-1.  สร้างฐานข้อมูลใน PostgreSQL ชื่อ `authdb`
-2.  ตั้งค่า Environment Variables ใน `.env`
-3.  รันคำสั่ง:
-
-<!-- end list -->
+## Run With Docker
 
 ```bash
-go mod download
-go run cmd/server/main.go
+docker compose up --build
 ```
 
------
+The `migrate` service runs SQL migrations before the API starts. The API process does not run schema auto-migrations on startup.
 
-## 📤 รายละเอียด API (API Endpoints)
+Services:
 
-### 1\. ลงทะเบียน (Register)
+- API: `http://localhost:8080`
+- Nginx: `http://localhost`
+- PostgreSQL: `localhost:5432`
+- Redis: `localhost:6379`
+- Prometheus: `http://localhost:9090`
 
-`POST /register` - สร้างบัญชีผู้ใช้ใหม่
+## Database Schema
 
-**Request Body:**
+The normalized PostgreSQL schema is defined in [migrations/001_initial_schema.sql](migrations/001_initial_schema.sql).
 
-```json
-{
-  "email": "user@example.com",
-  "password": "password123"
-}
+Migration flow:
+
+- [cmd/migrate/main.go](/Users/tinnakorn/Documents/yod_project/go-auth-service/cmd/migrate/main.go) applies SQL files and records them in `schema_migrations`
+- [cmd/server/main.go](/Users/tinnakorn/Documents/yod_project/go-auth-service/cmd/server/main.go) starts only the API runtime
+
+Tables:
+
+- `users`
+- `refresh_tokens`
+- `trips`
+- `trip_members`
+- `itinerary_items`
+- `expenses`
+- `expense_splits`
+- `settlements`
+- `chat_messages`
+
+## API Endpoints
+
+Auth:
+
+- `POST /api/v1/auth/register`
+- `POST /api/v1/auth/login`
+- `POST /api/v1/auth/refresh`
+- `POST /api/v1/auth/logout`
+
+Profile:
+
+- `GET /api/v1/me`
+- `PUT /api/v1/me`
+- `POST /api/v1/me/avatar`
+
+Trips:
+
+- `POST /api/v1/trips`
+- `GET /api/v1/trips?page=1&limit=20&q=tokyo&role=owner&visibility=public`
+- `GET /api/v1/trips/:tripID`
+- `POST /api/v1/trips/:tripID/join`
+- `POST /api/v1/trips/:tripID/leave`
+- `GET /api/v1/trips/:tripID/members`
+
+Itinerary:
+
+- `POST /api/v1/trips/:tripID/itinerary`
+- `GET /api/v1/trips/:tripID/itinerary`
+- `PUT /api/v1/trips/:tripID/itinerary/:itemID`
+- `DELETE /api/v1/trips/:tripID/itinerary/:itemID`
+
+Expenses:
+
+- `POST /api/v1/trips/:tripID/expenses`
+- `GET /api/v1/trips/:tripID/expenses?page=1&limit=20`
+- `GET /api/v1/trips/:tripID/balances`
+- `POST /api/v1/trips/:tripID/settlements`
+- `GET /api/v1/trips/:tripID/settlements`
+
+Chat:
+
+- `POST /api/v1/trips/:tripID/messages`
+- `GET /api/v1/trips/:tripID/messages?page=1&limit=20`
+
+Observability:
+
+- `GET /healthz`
+- `GET /metrics`
+
+## Example cURL Requests
+
+Register:
+
+```bash
+curl -X POST http://localhost:8080/api/v1/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "email": "alice@example.com",
+    "password": "supersecret1",
+    "fullName": "Alice Example"
+  }'
 ```
 
-### 2\. เข้าสู่ระบบ (Login)
+Login:
 
-`POST /login` - ตรวจสอบสิทธิ์และรับ Token
-
-**Response (200 OK):**
-
-```json
-{
-  "user_id": 1,
-  "access_token": "eyJhbGci...",
-  "refresh_token": "a1b2c3d4..."
-}
+```bash
+curl -X POST http://localhost:8080/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "email": "alice@example.com",
+    "password": "supersecret1"
+  }'
 ```
 
-> **Note:** Access Token (15 นาที) | Refresh Token (7 วัน)
+Create trip:
 
-### 3\. ออกจากระบบ (Logout)
+```bash
+curl -X POST http://localhost:8080/api/v1/trips \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "name": "Bangkok Escape",
+    "description": "Weekend city break",
+    "destination": "Bangkok",
+    "visibility": "public",
+    "startDate": "2026-06-15T09:00:00Z",
+    "endDate": "2026-06-18T18:00:00Z"
+  }'
+```
 
-`POST /logout` - ยกเลิกการใช้งาน Refresh Token
+Join trip:
 
------
+```bash
+curl -X POST http://localhost:8080/api/v1/trips/$TRIP_ID/join \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{}'
+```
 
-## 🔐 มาตรฐานความปลอดภัย
+Add itinerary item:
 
-  * **Password Security:** ใช้ `bcrypt` ในการ Hash รหัสผ่านก่อนลง Database
-  * **Token Management:** เก็บ Refresh Token ลงฐานข้อมูลเพื่อให้สามารถทำ **Revoke (ยกเลิกสิทธิ์)** ได้ทันทีเมื่อมีการ Logout
-  * **Environment Safety:** เก็บข้อมูลสำคัญ (Secret Key) ไว้ในไฟล์ `.env` เท่านั้น
+```bash
+curl -X POST http://localhost:8080/api/v1/trips/$TRIP_ID/itinerary \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "title": "Temple Visit",
+    "description": "Morning stop",
+    "placeName": "Wat Arun",
+    "address": "Bangkok",
+    "startTime": "2026-06-16T09:00:00Z",
+    "endTime": "2026-06-16T11:00:00Z",
+    "sortOrder": 1
+  }'
+```
 
------
+Add expense:
 
-## 🔄 ขั้นตอนการทำงาน (Workflows)
+```bash
+curl -X POST http://localhost:8080/api/v1/trips/$TRIP_ID/expenses \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "title": "Dinner",
+    "description": "Shared meal",
+    "amountCents": 2400,
+    "currency": "THB",
+    "splitMode": "equal",
+    "incurredAt": "2026-06-16T18:30:00Z"
+  }'
+```
 
-1.  **Register:** รับ Password → Hash (Bcrypt) → บันทึกลง PostgreSQL
-2.  **Login:** ตรวจสอบรหัสผ่าน → สร้าง Access Token (JWT) → สร้าง Refresh Token (UUID/Random) → บันทึก Refresh Token → ส่งกลับให้ Client
-3.  **Logout:** รับ Refresh Token จาก Client → ลบข้อมูล Token นั้นออกจากฐานข้อมูล
+Record settlement:
 
------
+```bash
+curl -X POST http://localhost:8080/api/v1/trips/$TRIP_ID/settlements \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "toUserId": "USER_ID",
+    "amountCents": 1200,
+    "currency": "THB"
+  }'
+```
 
-## ⚠️ การพัฒนาในอนาคต (Roadmap)
+Send trip chat message:
 
-  * [ ] ระบบขอ Access Token ใหม่ด้วย Refresh Token (Refresh Endpoint)
-  * [ ] ระบบยืนยันตัวตนผ่าน Email
-  * [ ] การจำกัดจำนวนครั้งในการเรียกใช้ API (Rate Limiting)
-  * [ ] การจัดการบทบาทผู้ใช้ (RBAC)
+```bash
+curl -X POST http://localhost:8080/api/v1/trips/$TRIP_ID/messages \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "content": "I booked the van for tomorrow morning."
+  }'
+```
 
------
+Upload avatar:
 
-**License:** [MIT](https://www.google.com/search?q=LICENSE)
+```bash
+curl -X POST http://localhost:8080/api/v1/me/avatar \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -F avatar=@./avatar.jpg
+```
+
+## Testing
+
+```bash
+go test ./...
+```
+
+The suite includes unit tests for expense splitting logic and an integration flow covering auth, profile, trips, itinerary, expenses, balances, and chat using an in-memory database.
+
+## Production Considerations
+
+- Rate limiting is enforced in middleware per client IP.
+- Structured JSON logs are emitted with request metadata.
+- Prometheus metrics are exposed at `/metrics`.
+- Redis cache is optional and used for profile, trip, and balance reads.
+- Docker composition supports horizontal API scaling behind Nginx.
+- Access and refresh secrets are separated.
+- Refresh tokens are hashed before persistence.
+- Passwords are stored with bcrypt.
+- The CI workflow checks formatting, vet, build, and tests.

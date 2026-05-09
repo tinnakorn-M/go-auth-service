@@ -56,16 +56,16 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	}
 
 	c.JSON(200, gin.H{
-		"user_id":       userID,
-		"access_token":  access,
-		"refresh_token": refresh,
+		"userId":       userID,
+		"accessToken":  access,
+		"refreshToken": refresh,
 	})
 }
 
 func (h *AuthHandler) Logout(c *gin.Context) {
 
 	var body struct {
-		RefreshToken string `json:"refresh_token"`
+		RefreshToken string `json:"refreshToken"`
 	}
 
 	c.BindJSON(&body)

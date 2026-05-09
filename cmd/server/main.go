@@ -1,41 +1,51 @@
 package main
 
 import (
-	"go-auth-service/internal/config"
-	"go-auth-service/internal/database"
-	"go-auth-service/internal/handler"
-	"go-auth-service/internal/middleware"
-	"go-auth-service/internal/models"
-	"go-auth-service/internal/service"
+	"context"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
-	"github.com/gin-gonic/gin"
+	"go-auth-service/internal/bootstrap"
+	"go-auth-service/internal/config"
 )
 
 func main() {
-
 	cfg := config.Load()
+	app, err := bootstrap.New(cfg)
+	if err != nil {
+		log.Fatal(err)
+	}
 
-	db := database.NewPostgres(cfg)
+	server := &http.Server{
+		Addr:              cfg.Address(),
+		Handler:           app.Router,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
 
-	db.AutoMigrate(&models.User{}, &models.RefreshToken{})
+	go func() {
+		app.Logger.Info("server_started", "address", cfg.Address())
+		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			app.Logger.Error("server_failed", "error", err.Error())
+			os.Exit(1)
+		}
+	}()
 
-	authService := service.NewAuthService(db, cfg.JWTSecret)
+	shutdownSignal := make(chan os.Signal, 1)
+	signal.Notify(shutdownSignal, syscall.SIGINT, syscall.SIGTERM)
+	<-shutdownSignal
 
-	authHandler := handler.NewAuthHandler(authService)
+	ctx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
+	defer cancel()
 
-	r := gin.Default()
+	if err := server.Shutdown(ctx); err != nil {
+		app.Logger.Error("server_shutdown_failed", "error", err.Error())
+	}
 
-	// สร้าง middleware
-	protected := r.Group("/api")
-	protected.Use(middleware.JWTMiddleware(cfg.JWTSecret))
-
-	// Endpoints ที่ต้องใช้ JWT token
-	// protected.GET("/profile", profileHandler.GetProfile)
-
-	// Endpoints ที่ไม่ต้อง JWT
-	r.POST("/register", authHandler.Register)
-	r.POST("/login", authHandler.Login)
-	r.POST("/logout", authHandler.Logout)
-
-	r.Run(":8080")
+	if err := app.Shutdown(ctx); err != nil {
+		app.Logger.Error("database_shutdown_failed", "error", err.Error())
+	}
 }
